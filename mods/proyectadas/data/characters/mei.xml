@@ -1,5 +1,5 @@
 <!DOCTYPE codename-engine-character>
-<character sprite="Mel" scale="0.7" antialiasing="false" flipX="true" camx="-100" camy="-40" isPlayer="true" icon="mel_perkality" color="#009BFF" imagePath="carmen.png">
+<character sprite="Mel" scale="0.7" antialiasing="false" flipX="true" camx="-100" camy="-130" isPlayer="true" icon="mel_perkality" color="#009BFF" imagePath="carmen.png">
 	<anim name="idle" anim="idle" x="-84.57" y="110.21"/>
 	<anim name="singDOWN" anim="down" x="-84.57" y="110.21"/>
 	<anim name="singLEFT" anim="left" x="-84.57" y="110.21"/>

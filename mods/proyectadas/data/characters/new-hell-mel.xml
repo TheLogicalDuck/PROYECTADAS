@@ -1,5 +1,5 @@
 <!DOCTYPE codename-engine-character>
-<character x="-750" y="-300" antialiasing="false" camx="-200" camy="100">
+<character x="-750" y="-300" antialiasing="false" camx="-200" camy="100" icon="mel" color="#84E599">
 	<anim name="idle" anim="idle" x="50"/>
 	<anim name="singDOWN" anim="down" x="50"/>
 	<anim name="singRIGHT" anim="right" x="50"/>
