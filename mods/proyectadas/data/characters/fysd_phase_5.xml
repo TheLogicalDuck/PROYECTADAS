@@ -1,12 +1,12 @@
 <!DOCTYPE codename-engine-character>
-<character x="1700" y="2000" sprite="fysd/fysd_phase_5" flipX="true" camx="-150" isPlayer="true" icon="icon-fysd" color="#FFFFFF" holdTime="6.1">
+<character x="400" y="2000" sprite="fysd/fysd_phase_5" scale="2" antialiasing="false" flipX="true" camx="-150" isPlayer="true" icon="icon-fysd" color="#FFFFFF" holdTime="6.1">
 	<anim name="idle" anim="idle" loop="true"/>
-	<anim name="singUP" anim="up" x="-2" y="16"/>
-	<anim name="singLEFT" anim="left" x="15" y="-4"/>
-	<anim name="singRIGHT" anim="right" x="-14" y="-5"/>
-	<anim name="singDOWN" anim="down" x="6" y="-6"/>
-	<anim name="singUP-alt" anim="ualt" x="-2" y="16"/>
-	<anim name="singDOWN-alt" anim="dalt" x="6" y="-6"/>
-	<anim name="singLEFT-alt" anim="lalt" x="15" y="-4"/>
-	<anim name="singRIGHT-alt" anim="ralt" x="-14" y="-5"/>
+	<anim name="singUP" anim="up"/>
+	<anim name="singLEFT" anim="left"/>
+	<anim name="singRIGHT" anim="right"/>
+	<anim name="singDOWN" anim="down"/>
+	<anim name="singUP-alt" anim="singUP-Alt"/>
+	<anim name="singDOWN-alt" anim="singDOWN-alt"/>
+	<anim name="singLEFT-alt" anim="singLEFT-Alt"/>
+	<anim name="singRIGHT-alt" anim="singRIGHT-Alt"/>
 </character>

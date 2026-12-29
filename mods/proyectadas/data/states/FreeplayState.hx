@@ -51,22 +51,53 @@ var customSongList:Array<Dynamic> = [
     ]}
 ];
 
+// Diálogos aleatorios cuando insistes en entrar a una canción bloqueada (que NO sea de la demo)
+var lockedDialogues:Array<Array<Dynamic>> = [
+    [
+        {text: "HEY, DETENTE!", anim: "mad", sound: "verity1", speed: 0.025},
+        {text: "Recuerda que solo es una demostración", anim: "mad"},
+        {text: "aún no puedes ver esto", anim: "shy"}
+    ],
+    [
+        {text: "Oye...", anim: "uuhh", speed: 0.07},
+        {text: "Si, sobre eso...", anim: "shy"},
+        {text: "No creo que quieras ver una canción sin terminar aún...", anim: "blush"}
+    ],
+    [
+        {text: "¿En serio sigues intentando?", anim: "mad", sound: "verity1", speed: 0.03},
+        {text: "Está BLOQUEADA, jugador.", anim: "mad"}
+    ]
+];
+
+var lockedAttempts:Int = 0;
+
 var curSelectedCustom:Int = 0;
 var customBG:FlxSprite;
 var verity:FlxSprite;
 
 var coverSprites:Array<FlxSprite> = [];
 var coverBaseScales:Array<Float> = [];
+var coverFrame:FlxSprite;
+var frameBaseScale:Float = 1.0;
+
+// Verity here
+var verityNormalY:Float = 140;   // Centrado cuando navegas
+var verityDialogueY:Float = 50;  // Arriba cuando hablas
 
 // FlECHITAS MÁGICAS DE LOS LADOS
 var arrowLeft:FlxText;
 var arrowRight:FlxText;
 var coverCenterX:Float = 760;
-var coverCenterY:Float = 215;
+var coverNormalY:Float = 215;    // Centrado cuando navegas
+var coverDialogueY:Float = 120;  // Arriba cuando hablas
+var coverCenterY:Float = 215;    // Posición activa (se anima entre ambas)
 
 var dialogueBox:FlxSprite;
 var boxBorder:FlxSprite;
 var dialogueText:FlxText;
+var hasCustomBoxAsset:Bool = false;
+var boxTargetY:Float = 420;
+var textTargetY:Float = 485;
 
 var isDialoguing:Bool = false;
 var replayingDialogue:Bool = false;
@@ -99,6 +130,15 @@ var btnRight:FlxSprite;
 var btnAccept:FlxSprite;
 var btnBack:FlxSprite;
 
+// Variables para la música (normal o navideña)
+var isChristmas:Bool = false;
+var menuIntroMusic:String = 'freeplay-intro';
+var menuLoopMusic:String = 'freeplay';
+var menuEndMusic:String = 'freeplay-end';
+
+// Modo demo (true = Perkality inicial, For you someday se desbloquea al pasar Perkality)
+var demo:Bool = true;
+
 function postCreate() {
     disableAutoUpdate = true;
 
@@ -109,21 +149,31 @@ function postCreate() {
     FlxG.camera.follow(null);
     FlxG.camera.scroll.set(0, 0);
 
+    // Comprobar si es del 20 al 31 de diciembre (en Haxe, diciembre es el mes 11)
+    var today = Date.now();
+    isChristmas = (today.getMonth() == 11 && today.getDate() >= 20 && today.getDate() <= 31);
+
+    if (isChristmas) {
+        menuIntroMusic = 'intro-crismas';
+        menuLoopMusic = 'freeplay-crismas';
+        menuEndMusic = 'end-crismas';
+    }
+
     // Freepay
     if (FlxG.save.data.visitedVerityFreeplay != true) {
         FlxG.save.data.visitedVerityFreeplay = true;
         FlxG.save.flush();
 
-        FlxG.sound.playMusic(Paths.music('freeplay-intro'), 1, false);
+        FlxG.sound.playMusic(Paths.music(menuIntroMusic), 1, false);
         
         if (FlxG.sound.music != null) {
             FlxG.sound.music.onComplete = function() {
-                FlxG.sound.playMusic(Paths.music('freeplay'), 1, true);
+                FlxG.sound.playMusic(Paths.music(menuLoopMusic), 1, true);
                 if (FlxG.sound.music != null) FlxG.sound.music.onComplete = null;
             };
         }
     } else {
-        FlxG.sound.playMusic(Paths.music('freeplay'), 1, true);
+        FlxG.sound.playMusic(Paths.music(menuLoopMusic), 1, true);
     }
 
     // Fondo del freepay
@@ -139,10 +189,40 @@ function postCreate() {
     customBG.antialiasing = true;
     add(customBG);
 
-    // Las imágenes del diablazo
+    // 2. Marco decorativo DETRÁS de las portadas (agregado antes que coverSprites)
+    coverFrame = new FlxSprite(coverCenterX, coverCenterY);
+    if (Assets.exists(Paths.image('menus/covers/frame'))) {
+        coverFrame.loadGraphic(Paths.image('menus/covers/frame'));
+        coverFrame.setGraphicSize(280, 280);
+        coverFrame.updateHitbox();
+        frameBaseScale = coverFrame.scale.x;
+    } else {
+        coverFrame.makeGraphic(266, 266, 0x00000000, true);
+        coverFrame.pixels.fillRect(new openfl.geom.Rectangle(0, 0, 266, 10), 0xFFFFFFFF);
+        coverFrame.pixels.fillRect(new openfl.geom.Rectangle(0, 256, 266, 10), 0xFFFFFFFF);
+        coverFrame.pixels.fillRect(new openfl.geom.Rectangle(0, 0, 10, 266), 0xFFFFFFFF);
+        coverFrame.pixels.fillRect(new openfl.geom.Rectangle(256, 0, 10, 266), 0xFFFFFFFF);
+        coverFrame.dirty = true;
+        frameBaseScale = 1.0;
+    }
+    coverFrame.antialiasing = true;
+    add(coverFrame);
+
+    // 2.5 Las imágenes del diablazo (se dibujan ENCIMA del marco)
     for (i in 0...customSongList.length) {
         var isUnlocked = true;
-        if (i > 0) {
+        var songName = customSongList[i].name;
+
+        if (demo) {
+            if (songName == "Perkality") {
+                isUnlocked = true;
+            } else if (songName == "For you someday") {
+                var perkalityEntry = FunkinSave.getSongHighscore("Perkality", "hard");
+                isUnlocked = (perkalityEntry.score > 0);
+            } else {
+                isUnlocked = false;
+            }
+        } else if (i > 0) {
             var prevSong = customSongList[i - 1];
             var entry = FunkinSave.getSongHighscore(prevSong.name, prevSong.diff); 
             if (entry.score <= 0) isUnlocked = false; 
@@ -177,13 +257,13 @@ function postCreate() {
         }
         
         banner.antialiasing = true;
-        banner.visible = false; // Solo se muestra la seleccionada
+        banner.visible = false;
         add(banner); 
         coverSprites.push(banner);
         coverBaseScales.push(bScale);
     }
 
-// 3. Flechas indicadoras a los costados de la portada (<  [Portada]  >)
+    // 3. Flechas indicadoras a los costados de la portada (<  [Portada]  >)
     arrowLeft = new FlxText(coverCenterX - 95, coverCenterY + 85, 70, "<", 64);
     arrowLeft.setFormat(Paths.font("Minecraftia.ttf"), 64, 0xFFFFFFFF, "center");
     arrowLeft.borderSize = 3;
@@ -196,8 +276,8 @@ function postCreate() {
     arrowRight.borderColor = 0xFF000000;
     add(arrowRight);
 
-    // 4. Verity
-    verity = new FlxSprite(30, 140); 
+    // 4. Verity (empieza centrado)
+    verity = new FlxSprite(30, verityNormalY);
     verity.frames = Paths.getSparrowAtlas('menus/verity'); 
     
     verity.animation.addByPrefix('blush', 'blush', 1, true);
@@ -215,27 +295,59 @@ function postCreate() {
     verity.origin.y = verity.height; 
     add(verity);
 
-    // 5. Botón de repetir diálogo
+    // 5. Botón de repetir diálogo (debajo de Verity)
     createRewatchButton();
 
-    // 6. Caja de diálogo
+    // 6. Caja de diálogo (1200 x 300 posicionada abajo)
     boxBorder = new FlxSprite(36, 496).makeGraphic(1208, 188, 0xFFFFFFFF);
     boxBorder.visible = false;
     add(boxBorder);
 
-    dialogueBox = new FlxSprite(40, 500).makeGraphic(1200, 180, 0xFF000000);
-    dialogueBox.alpha = 0.8;
+    dialogueBox = new FlxSprite(40, boxTargetY);
+    if (Assets.exists(Paths.image('menus/dialogueBox'))) {
+        hasCustomBoxAsset = true;
+        dialogueBox.loadGraphic(Paths.image('menus/dialogueBox'));
+        dialogueBox.setGraphicSize(1200, 300);
+        dialogueBox.updateHitbox();
+        dialogueBox.antialiasing = false;
+        dialogueBox.x = 40;
+        dialogueBox.y = FlxG.height - dialogueBox.height - 5; // Pegada abajo con margen
+        boxTargetY = dialogueBox.y;
+    } else {
+        hasCustomBoxAsset = false;
+        dialogueBox.makeGraphic(1200, 180, 0xFF000000);
+        dialogueBox.alpha = 0.8;
+        boxTargetY = 500;
+        dialogueBox.y = boxTargetY;
+    }
     dialogueBox.visible = false;
     add(dialogueBox);
 
-    dialogueText = new FlxText(60, 520, 1160, "", 40);
-    dialogueText.setFormat(Paths.font("Minecraftia.ttf"), 40, 0xFFFFFFFF, "left");
+    if (hasCustomBoxAsset) {
+        textTargetY = boxTargetY + 65;
+        dialogueText = new FlxText(dialogueBox.x + 95, textTargetY, 1020, "", 32);
+        dialogueText.setFormat(Paths.font("Minecraftia.ttf"), 32, 0xFF3E1C0C, "left");
+    } else {
+        textTargetY = 525;
+        dialogueText = new FlxText(75, textTargetY, 1130, "", 38);
+        dialogueText.setFormat(Paths.font("Minecraftia.ttf"), 38, 0xFFFFFFFF, "left");
+    }
     dialogueText.visible = false;
     add(dialogueText);
 
     // 7. Controles táctiles horizontales (Solo en Android)
     if (isMobile) {
         setupTouchControls();
+    }
+
+    // En modo demo, iniciar en la primera canción desbloqueada ("Perkality")
+    if (demo) {
+        for (i in 0...customSongList.length) {
+            if (unlockedStatus[i]) {
+                curSelectedCustom = i;
+                break;
+            }
+        }
     }
     
     changeSelection(0);
@@ -251,7 +363,7 @@ function createRewatchButton():Void {
         rewatchBaseScale = 0.5;
     } else {
         hasCustomChatAsset = false;
-        rewatchButton.makeGraphic(135, 52, 0xFF111111);
+        rewatchButton.makeGraphic(150, 52, 0xFF111111);
         rewatchBaseScale = 1.0;
     }
 
@@ -259,8 +371,10 @@ function createRewatchButton():Void {
     rewatchButton.scale.set(rewatchBaseScale, rewatchBaseScale);
     rewatchButton.updateHitbox();
 
-    rewatchButton.x = 415;
-    rewatchButton.y = 260;
+    rewatchButton.x = verity.x + (verity.width / 2) - (rewatchButton.width / 2);
+    rewatchButton.y = verity.y + verity.height + 15;
+    if (rewatchButton.y > FlxG.height - 80) rewatchButton.y = FlxG.height - 80;
+
     rewatchButton.alpha = 0;
     rewatchButton.visible = false;
     rewatchButton.active = false;
@@ -344,6 +458,42 @@ function updateRewatchHover(elapsed:Float):Void {
     rewatchButton.scale.y = FlxMath.lerp(rewatchButton.scale.y, targetScale, lerpAmount);
 }
 
+function syncFrameToCover():Void {
+    if (coverFrame == null || coverSprites[curSelectedCustom] == null) return;
+    var banner = coverSprites[curSelectedCustom];
+    var bScale = coverBaseScales[curSelectedCustom];
+
+    coverFrame.x = banner.x - ((coverFrame.width - banner.width) / 2);
+    coverFrame.y = banner.y - ((coverFrame.height - banner.height) / 2);
+    coverFrame.alpha = banner.alpha;
+
+    var mult = banner.scale.x / bScale;
+    coverFrame.scale.set(frameBaseScale * mult, frameBaseScale * mult);
+}
+
+function tweenSceneUp(up:Bool):Void {
+    var targetVerityY = up ? verityDialogueY : verityNormalY;
+    var targetCoverY = up ? coverDialogueY : coverNormalY;
+    coverCenterY = targetCoverY;
+
+    // Mover a Verity
+    FlxTween.cancelTweensOf(verity);
+    FlxTween.tween(verity, {y: targetVerityY}, 0.25, {ease: FlxEase.quadOut});
+
+    // Mover la portada actual (el marco se pega solo en update con syncFrameToCover)
+    var banner = coverSprites[curSelectedCustom];
+    if (banner != null) {
+        FlxTween.cancelTweensOf(banner);
+        FlxTween.tween(banner, {y: targetCoverY}, 0.25, {ease: FlxEase.quadOut});
+    }
+
+    // Mover las flechas junto con la portada
+    FlxTween.cancelTweensOf(arrowLeft);
+    FlxTween.cancelTweensOf(arrowRight);
+    FlxTween.tween(arrowLeft, {y: targetCoverY + 85}, 0.25, {ease: FlxEase.quadOut});
+    FlxTween.tween(arrowRight, {y: targetCoverY + 85}, 0.25, {ease: FlxEase.quadOut});
+}
+
 function setupTouchControls() {
     camTouch = new FlxCamera();
     camTouch.bgColor = 0;
@@ -400,37 +550,50 @@ function setupDialoguePage(pageData:Dynamic) {
     inputCooldown = 0.2;
 }
 
-function closeDialogueOnly() {
-    isDialoguing = false;
-    replayingDialogue = false;
-    dialogueBox.visible = false;
-    boxBorder.visible = false;
-    dialogueText.visible = false;
-    verity.animation.play('idle');
-    updateRewatchButton();
-}
-
 // --- ANIMACIÓN DE SELECCIÓN Y AUDIO FINAL DE LA TIENDA ---
 function confirmSongTransition() {
     if (isTransitioning) return;
     isTransitioning = true;
+    isDialoguing = false;
 
     if (rewatchButton != null) {
         rewatchButton.visible = false;
         rewatchButton.active = false;
     }
     if (rewatchLabel != null) rewatchLabel.visible = false;
+
+    // Cancelar tweens de la caja de diálogo y ocultarla
+    FlxTween.cancelTweensOf(dialogueBox);
+    FlxTween.cancelTweensOf(boxBorder);
+    FlxTween.cancelTweensOf(dialogueText);
     dialogueBox.visible = false;
     boxBorder.visible = false;
     dialogueText.visible = false;
+
     arrowLeft.visible = false;
     arrowRight.visible = false;
+
+    // Regresar todo instantáneamente a su posición inicial (centrada) junto con el flash
+    coverCenterY = coverNormalY;
+    FlxTween.cancelTweensOf(verity);
+    verity.y = verityNormalY;
+
+    var banner = coverSprites[curSelectedCustom];
+    var bScale = coverBaseScales[curSelectedCustom];
+    FlxTween.cancelTweensOf(banner);
+    FlxTween.cancelTweensOf(banner.scale);
+    banner.y = coverNormalY;
+
+    FlxTween.cancelTweensOf(arrowLeft);
+    FlxTween.cancelTweensOf(arrowRight);
+    arrowLeft.y = coverNormalY + 85;
+    arrowRight.y = coverNormalY + 85;
 
     if (FlxG.sound.music != null) {
         FlxG.sound.music.onComplete = null;
         FlxG.sound.music.stop();
     }
-    FlxG.sound.playMusic(Paths.music('freeplay-end'), 1, false);
+    FlxG.sound.playMusic(Paths.music(menuEndMusic), 1, false);
 
     verity.animation.play('idle');
     FlxTween.cancelTweensOf(verity.scale);
@@ -439,10 +602,6 @@ function confirmSongTransition() {
 
     FlxG.camera.flash(0x55FFFFFF, 0.8);
 
-    var banner = coverSprites[curSelectedCustom];
-    var bScale = coverBaseScales[curSelectedCustom];
-    FlxTween.cancelTweensOf(banner);
-    FlxTween.cancelTweensOf(banner.scale);
     FlxTween.tween(banner.scale, {x: 1.35 * bScale, y: 1.35 * bScale}, 1.8, {ease: FlxEase.quadOut});
 
     var songData = customSongList[curSelectedCustom];
@@ -455,6 +614,8 @@ function confirmSongTransition() {
 }
 
 function update(elapsed:Float) {
+    syncFrameToCover();
+
     if (isTransitioning) return;
 
     updateRewatchButton();
@@ -466,7 +627,6 @@ function update(elapsed:Float) {
         btnBack.visible = !isDialoguing;
     }
 
-    // Ocultar flechas laterales si está abierto el diálogo
     arrowLeft.visible = !isDialoguing;
     arrowRight.visible = !isDialoguing;
 
@@ -475,7 +635,6 @@ function update(elapsed:Float) {
     var pressedLeft = controls.LEFT_P || isButtonJustPressed(btnLeft);
     var pressedRight = controls.RIGHT_P || isButtonJustPressed(btnRight);
 
-    // También permitir hacer clic/tocar directamente las flechas < y > junto a la portada
     if (!isDialoguing && FlxG.mouse.justPressed) {
         if (isMouseOverSprite(arrowLeft)) pressedLeft = true;
         if (isMouseOverSprite(arrowRight)) pressedRight = true;
@@ -536,7 +695,15 @@ function update(elapsed:Float) {
         return;
     }
 
-    // --- 3. NAVEGACIÓN HORIZONTAL (UNA PORTADA A LA VEZ) ---
+    // --- 3. ATAJOS DE PRUEBA (Quitar antes de la build final) ---
+    if (FlxG.keys.justPressed.F8) {
+        FlxG.save.data.visitedVerityFreeplay = false;
+        FlxG.save.flush();
+        FlxG.sound.play(Paths.sound('menu/confirm'));
+        FlxG.switchState(new FreeplayState());
+        return;
+    }
+
     if (FlxG.keys.justPressed.SEVEN) {
         var songData = customSongList[curSelectedCustom];
         var entry = FunkinSave.getSongHighscore(songData.name, songData.diff);
@@ -549,6 +716,7 @@ function update(elapsed:Float) {
         return;
     }
 
+    // --- 4. NAVEGACIÓN HORIZONTAL (UNA PORTADA A LA VEZ) ---
     var scrollDir = 0;
 
     if (pressedLeft) scrollDir = -1;
@@ -581,21 +749,36 @@ function update(elapsed:Float) {
                 confirmSongTransition();
             }
         } else {
-            FlxG.sound.play(Paths.sound('menu/cancelMenu'));
-            
-            verity.animation.play('uuhh');
-            
-            FlxTween.cancelTweensOf(verity.scale);
-            verity.scale.set(1.3, 0.7);
-            FlxTween.tween(verity.scale, {x: 1, y: 1}, 0.2, {ease: FlxEase.bounceOut});
-            
-            var selectedBanner = coverSprites[curSelectedCustom];
-            FlxTween.cancelTweensOf(selectedBanner);
-            FlxTween.tween(selectedBanner, {x: selectedBanner.x + 15}, 0.05, {type: FlxTween.PINGPONG, ease: FlxEase.quadInOut});
-            
-            haxe.Timer.delay(function() {
-                changeSelection(0); 
-            }, 200);
+            var songName = customSongList[curSelectedCustom].name;
+            var isDemoSong = (songName == "Perkality" || songName == "For you someday");
+
+            if (!isDemoSong) {
+                lockedAttempts++;
+            }
+
+            if (!isDemoSong && lockedAttempts >= 3) {
+                // Solo se enoja en canciones bloqueadas que NO pertenecen a la demo
+                lockedAttempts = 0;
+                var randomIndex = FlxG.random.int(0, lockedDialogues.length - 1);
+                FlxG.sound.play(Paths.sound('menu/verity1'), 0.6);
+                startDialogue(lockedDialogues[randomIndex], true);
+            } else {
+                FlxG.sound.play(Paths.sound('menu/cancelMenu'));
+                
+                verity.animation.play('uuhh');
+                
+                FlxTween.cancelTweensOf(verity.scale);
+                verity.scale.set(1.3, 0.7);
+                FlxTween.tween(verity.scale, {x: 1, y: 1}, 0.2, {ease: FlxEase.bounceOut});
+                
+                var selectedBanner = coverSprites[curSelectedCustom];
+                FlxTween.cancelTweensOf(selectedBanner);
+                FlxTween.tween(selectedBanner, {x: selectedBanner.x + 15}, 0.05, {type: FlxTween.PINGPONG, ease: FlxEase.quadInOut});
+                
+                haxe.Timer.delay(function() {
+                    changeSelection(0); 
+                }, 200);
+            }
         }
     }
 }
@@ -609,17 +792,80 @@ function startDialogue(paginas:Array<Dynamic>, isReplay:Bool) {
     updateRewatchButton();
     setupDialoguePage(dialoguePages[currentPage]);
 
+    // 1. Primero sube a Verity y la portada
+    tweenSceneUp(true);
+
+    // 2. Poquito después (0.12s), sube la textbox con rebote
+    FlxTween.cancelTweensOf(dialogueBox);
+    FlxTween.cancelTweensOf(dialogueText);
+    FlxTween.cancelTweensOf(boxBorder);
+
     dialogueBox.visible = true;
-    boxBorder.visible = true;
     dialogueText.visible = true;
+    boxBorder.visible = !hasCustomBoxAsset;
+
+    dialogueBox.y = boxTargetY + 120;
+    dialogueBox.alpha = 0;
+    FlxTween.tween(dialogueBox, {y: boxTargetY, alpha: hasCustomBoxAsset ? 1 : 0.8}, 0.28, {
+        ease: FlxEase.backOut,
+        startDelay: 0.12
+    });
+
+    dialogueText.y = textTargetY + 120;
+    dialogueText.alpha = 0;
+    FlxTween.tween(dialogueText, {y: textTargetY, alpha: 1}, 0.28, {
+        ease: FlxEase.backOut,
+        startDelay: 0.12
+    });
+
+    if (!hasCustomBoxAsset) {
+        boxBorder.y = boxTargetY - 4 + 120;
+        boxBorder.alpha = 0;
+        FlxTween.tween(boxBorder, {y: boxTargetY - 4, alpha: 1}, 0.28, {
+            ease: FlxEase.backOut,
+            startDelay: 0.12
+        });
+    }
 
     FlxTween.cancelTweensOf(verity.scale);
     verity.scale.set(0.8, 1.2);
     FlxTween.tween(verity.scale, {x: 1, y: 1}, 0.4, {ease: FlxEase.elasticOut});
 }
 
+function closeDialogueOnly() {
+    isDialoguing = false;
+    replayingDialogue = false;
+    verity.animation.play('idle');
+    updateRewatchButton();
+
+    FlxTween.cancelTweensOf(dialogueBox);
+    FlxTween.cancelTweensOf(dialogueText);
+    FlxTween.cancelTweensOf(boxBorder);
+
+    // 1. Primero baja y se desvanece la textbox
+    FlxTween.tween(dialogueBox, {y: boxTargetY + 100, alpha: 0}, 0.2, {
+        ease: FlxEase.quadIn,
+        onComplete: function(t:FlxTween) {
+            if (!isDialoguing) {
+                dialogueBox.visible = false;
+                dialogueText.visible = false;
+                boxBorder.visible = false;
+            }
+        }
+    });
+    FlxTween.tween(dialogueText, {y: textTargetY + 100, alpha: 0}, 0.2, {ease: FlxEase.quadIn});
+    if (!hasCustomBoxAsset) {
+        FlxTween.tween(boxBorder, {y: boxTargetY - 4 + 100, alpha: 0}, 0.2, {ease: FlxEase.quadIn});
+    }
+
+    // 2. Enseguida regresan Verity y la portada a su posición centrada
+    tweenSceneUp(false);
+}
+
 function changeSelection(change:Int) {
     var prevIndex = curSelectedCustom;
+
+    if (change != 0) lockedAttempts = 0;
 
     curSelectedCustom += change;
     if (curSelectedCustom < 0) curSelectedCustom = customSongList.length - 1;
@@ -629,7 +875,6 @@ function changeSelection(change:Int) {
         verity.animation.play('idle');
     }
 
-    // Animar la flecha presionada para dar feedback visual
     if (change < 0) {
         FlxTween.cancelTweensOf(arrowLeft);
         arrowLeft.x = coverCenterX - 112;
@@ -640,7 +885,6 @@ function changeSelection(change:Int) {
         FlxTween.tween(arrowRight, {x: coverCenterX + 275}, 0.2, {ease: FlxEase.backOut});
     }
 
-    // Ocultar todas las portadas excepto la anterior (si hay animación de salida) y la nueva
     for (i in 0...coverSprites.length) {
         var spr = coverSprites[i];
         FlxTween.cancelTweensOf(spr);
@@ -651,7 +895,6 @@ function changeSelection(change:Int) {
         }
     }
 
-    // Si hubo cambio, deslizar la portada anterior hacia afuera y desvanecerla
     if (change != 0 && prevIndex != curSelectedCustom) {
         var oldBanner = coverSprites[prevIndex];
         oldBanner.visible = true;
@@ -664,7 +907,6 @@ function changeSelection(change:Int) {
         });
     }
 
-    // Entrar la nueva portada desde el lado opuesto al desplazamiento
     var newBanner = coverSprites[curSelectedCustom];
     var bScale = coverBaseScales[curSelectedCustom];
     newBanner.visible = true;
