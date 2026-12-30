@@ -5,7 +5,8 @@
 	"opponentModeAllowed": false,
 	"icon": "nothing",
 	"difficulties": [
-		"hard"
+		"hard",
+		"easy"
 	],
 	"coopAllowed": false,
 	"stepsPerBeat": 4,

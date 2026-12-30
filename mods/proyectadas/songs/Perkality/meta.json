@@ -3,7 +3,8 @@
 	"customGameOver": "credits",
 	"opponentModeAllowed": false,
 	"difficulties": [
-		"hard"
+		"hard",
+		"easy"
 	],
 	"icon": "nothing",
 	"coopAllowed": false,
